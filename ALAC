@@ -1,0 +1,191 @@
+#include <iostream>
+#include <string>
+#include <vector>
+#include <limits>
+#include <cerrno>
+#include <cstring>
+#include <sys/stat.h>
+#include <dirent.h>
+#include <unistd.h>
+#include <fnmatch.h>
+
+using namespace std;
+
+string trim(const string& str) {
+    size_t start = str.find_first_not_of(" \t");
+    size_t end = str.find_last_not_of(" \t");
+    return (start == string::npos) ? "" : str.substr(start, end - start + 1);
+}
+
+bool directoryExists(const string& path) {
+    struct stat info;
+    return (stat(path.c_str(), &info) == 0 && S_ISDIR(info.st_mode));
+}
+
+vector<string> getAllFiles() {
+    vector<string> files;
+    DIR* dir = opendir(".");
+    if (!dir) {
+        cerr << "Error: " << strerror(errno) << endl;
+        return files;
+    }
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        string name = entry->d_name;
+        if (name != "." && name != "..") {
+            files.push_back(name);
+        }
+    }
+    closedir(dir);
+    return files;
+}
+
+void listFiles() {
+    int subChoice;
+    cout << "\n[1] List All Files" << endl;
+    cout << "[2] List Files by Extension (e.g., .txt)" << endl;
+    cout << "[3] List Files by Pattern (e.g., moha*.*)" << endl;
+    cout << "Enter your choice: ";
+    cin >> subChoice;
+    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+
+    vector<string> files = getAllFiles();
+
+    switch (subChoice) {
+        case 1: {
+            cout << "\nAll Files:\n";
+            for (const auto& file : files) {
+                struct stat statBuf;
+                if (stat(file.c_str(), &statBuf) == 0 && S_ISDIR(statBuf.st_mode)) {
+                    cout << " [DIR] " << file << endl;
+                } else {
+                    cout << " " << file << endl;
+                }
+            }
+            break;
+        }
+        case 2: {
+            string ext;
+            cout << "Enter file extension (e.g., .txt): ";
+            getline(cin, ext);
+            ext = trim(ext);
+            cout << "\nFiles with extension " << ext << ":\n";
+            for (const auto& file : files) {
+                if (file.size() >= ext.size() && file.substr(file.size() - ext.size()) == ext) {
+                    cout << " - " << file << endl;
+                }
+            }
+            break;
+        }
+        case 3: {
+            string pattern;
+            cout << "Enter filename pattern (e.g., moha*.*): ";
+            getline(cin, pattern);
+            pattern = trim(pattern);
+            cout << "\nFiles matching pattern \"" << pattern << "\":\n";
+            for (const auto& file : files) {
+                if (fnmatch(pattern.c_str(), file.c_str(), 0) == 0) {
+                    cout << " - " << file << endl;
+                }
+            }
+            break;
+        }
+        default:
+            cout << "Invalid choice." << endl;
+    }
+}
+
+void createDirectory() {
+    cout << "Enter directory name to create: ";
+    string dirname;
+    getline(cin, dirname);
+    dirname = trim(dirname);
+    if (dirname.empty()) {
+        cout << "Directory name cannot be empty.\n";
+        return;
+    }
+    if (directoryExists(dirname)) {
+        cout << "Error: Directory \"" << dirname << "\" already exists." << endl;
+        return;
+    }
+    if (mkdir(dirname.c_str(), 0777) == -1) {
+        cerr << "Error creating directory: " << strerror(errno) << endl;
+    } else {
+        cout << "Directory \"" << dirname << "\" created successfully." << endl;
+    }
+}
+
+void changeDirectory() {
+    int choice;
+    cout << "\nChange Directory Options:\n";
+    cout << "[1] Move to Parent Directory\n";
+    cout << "[2] Move to Root Directory\n";
+    cout << "[3] Enter Custom Path (e.g., ../folder)\n";
+    cout << "Enter your choice: ";
+    cin >> choice;
+    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+
+    string path;
+    switch (choice) {
+        case 1:
+            path = "..";
+            break;
+        case 2:
+            #ifdef _WIN32
+            path = "C:\\";
+            #else
+            path = "/";
+            #endif
+            break;
+        case 3:
+            cout << "Enter custom path: ";
+            getline(cin, path);
+            path = trim(path);
+            break;
+        default:
+            cout << "Invalid choice." << endl;
+            return;
+    }
+
+    if (chdir(path.c_str()) == -1) {
+        cerr << "Error changing directory: " << strerror(errno) << endl;
+    } else {
+        cout << "Changed directory to: " << getcwd(nullptr, 0) << endl;
+    }
+}
+
+void displayMenu() {
+    cout << "\n--- Main Menu ---\n";
+    cout << "[1] List Files\n";
+    cout << "[2] Create Directory\n";
+    cout << "[3] Change Directory\n";
+    cout << "[4] Exit\n";
+    cout << "Enter your choice: ";
+}
+
+int main() {
+    while (true) {
+        displayMenu();
+        int choice;
+        cin >> choice;
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+
+        switch (choice) {
+            case 1:
+                listFiles();
+                break;
+            case 2:
+                createDirectory();
+                break;
+            case 3:
+                changeDirectory();
+                break;
+            case 4:
+                cout << "Exiting...\n";
+                return 0;
+            default:
+                cout << "Invalid choice. Please try again.\n";
+        }
+    }
+    return 0;
+}
